@@ -155,7 +155,10 @@ async function summaries(home) {
             status: String(r.status || ''),
             killed: Boolean(Number(r.killed)),
             updatedAt: timeOf(r.last_modified_time),
-            child: Boolean(r.parent_conversation_id),
+            // A sub-agent names its parent — except a workflow's workers (`run_workflow`), which
+            // the app files with an agent name (`self`) and no parent at all. Your own
+            // conversations never carry an agent name, so either mark is a worker.
+            child: Boolean(r.parent_conversation_id || clean(r.agent_name)),
             parent: typeof r.parent_conversation_id === 'string' ? r.parent_conversation_id : '',
             agent: clean(r.agent_name),
             // Idle as far as the model goes, but something it started is still going — a command
@@ -345,17 +348,46 @@ const ERROR_STATUS = /ERROR|FAIL/i
  * finished worker should leave the map the way a finished Claude subagent does. A child is named
  * by its agent name (`crawler-1`), which is what the app shows for it, then its title.
  */
-function errandsOf(index, now) {
+async function errandsOf(index, now, home) {
   const byParent = new Map()
   for (const [id, row] of index) {
-    if (!row.child || !row.parent || row.killed || !RUNNING_STATUS.test(row.status)) continue
+    if (!row.child || row.killed || !RUNNING_STATUS.test(row.status)) continue
+    const parent = row.parent || (await workflowParent(home, id, index))
+    if (!parent) continue
+    row.parent = parent
     // A worker quiet past the activity window is kept but marked stale: it is no drone, but it
     // may be sitting on an approval, and a wait like that lasts as long as you are away.
     const stale = Boolean(row.updatedAt && now - row.updatedAt > ACTIVE_WINDOW_MS)
-    if (!byParent.has(row.parent)) byParent.set(row.parent, [])
-    byParent.get(row.parent).push({ id, task: row.agent || row.title || 'Sub-agent', lastActivityAt: row.updatedAt || now, stale })
+    if (!byParent.has(parent)) byParent.set(parent, [])
+    byParent.get(parent).push({ id, task: row.agent || row.title || 'Sub-agent', lastActivityAt: row.updatedAt || now, stale })
   }
   return byParent
+}
+
+/**
+ * The conversation a parentless worker belongs to. The summary index does not say, but the
+ * parent's own step log does: the `run_workflow` step that started the workers records each
+ * one's id. So the conversations that are live right now — only those can have started a worker
+ * that is still running — are searched for the id, newest first, and the answer is kept: a
+ * worker does not change parents.
+ */
+const workflowParents = new Map()
+async function workflowParent(home, id, index) {
+  if (workflowParents.has(id)) return workflowParents.get(id)
+  const live = [...index]
+    .filter(([pid, r]) => !r.child && !r.killed && (RUNNING_STATUS.test(r.status) || r.busy) && UUID.test(pid))
+    .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+  for (const [pid] of live) {
+    const file = path.join(home, 'conversations', `${pid}.db`)
+    for (const f of [file, `${file}-wal`]) {
+      const buf = await fsp.readFile(f).catch(() => null)
+      if (buf && buf.includes(id, 0, 'latin1')) {
+        workflowParents.set(id, pid)
+        return pid
+      }
+    }
+  }
+  return '' // not found yet: the parent may not have written it down; the next poll looks again
 }
 
 /**
@@ -383,7 +415,7 @@ async function scanThreads() {
       workspaces(home.dir),
       summaries(home.dir),
     ])
-    const errands = errandsOf(index, now)
+    const errands = await errandsOf(index, now, home.dir)
     for (const entry of entries) {
       // The same conversation in both homes would be one bot drawn twice; the first home wins.
       if (seen.has(entry.id)) continue

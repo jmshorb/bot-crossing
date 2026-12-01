@@ -816,6 +816,31 @@ test('an Antigravity command left running in the background is work, and flies a
   await fsp.rm(home, { recursive: true, force: true })
 })
 
+test("an Antigravity workflow's workers are errands, though the app files them with no parent", async () => {
+  const home = await fakeAntigravity([{ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'catalog the library' }])
+  const now = new Date().toISOString().replace('T', ' ')
+  const kid = (n) => `aaaaaaaa-bbbb-4ccc-8ddd-00000000000${n}`
+  // As the app left a real `run_workflow`: workers named `self`, parent left blank.
+  await fakeAntigravitySummaries(home, [
+    { id: SESSION_ID, title: 'ACS Big 10', status: 'CASCADE_RUN_STATUS_RUNNING', updated: now },
+    { id: kid(1), status: 'CASCADE_RUN_STATUS_RUNNING', agent: 'self', updated: now },
+    { id: kid(2), status: 'CASCADE_RUN_STATUS_IDLE', agent: 'self', updated: now },
+  ])
+  // Only the parent's step log ties them to it.
+  const { DatabaseSync } = await import('node:sqlite')
+  await fsp.mkdir(path.join(home, 'conversations'), { recursive: true })
+  const db = new DatabaseSync(path.join(home, 'conversations', `${SESSION_ID}.db`))
+  db.exec('CREATE TABLE steps (idx integer PRIMARY KEY, step_type integer, status integer, step_payload blob)')
+  const ins = db.prepare('INSERT INTO steps VALUES (?, 101, 3, ?)')
+  ins.run(1, Buffer.from(`run_workflow $${kid(1)} $${kid(2)}`, 'latin1'))
+  db.close()
+  const h = await antigravityWith(home)
+  const threads = await h.scanThreads()
+  assert.equal(threads.length, 1, 'one bot for the conversation, none for its workers')
+  assert.deepEqual(threads[0].subagents.map((s) => s.id), [kid(1)], 'the running worker flies as a drone')
+  await fsp.rm(home, { recursive: true, force: true })
+})
+
 test("an Antigravity sub-agent's own conversation is not a thread of its own", async () => {
   const home = await fakeAntigravity([{ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'subtask' }])
   await fakeAntigravitySummaries(home, [{ id: SESSION_ID, parent: '11111111-2222-3333-4444-555555555555' }])
