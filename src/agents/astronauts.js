@@ -1021,6 +1021,8 @@ export class Astronauts {
             agent.targetYaw = agent.seatYaw
             agent.pos.x = THREE.MathUtils.damp(agent.pos.x, agent.site.x, 6, dt)
             agent.pos.z = THREE.MathUtils.damp(agent.pos.z, agent.site.z, 6, dt)
+          } else if (agent.status !== 'sleeping' && agent.status !== 'break' && this._closeIn(agent, dt, elapsed)) {
+            // Still finishing the walk: see `_closeIn`.
           } else {
             if (agent.status !== 'sleeping' && agent.status !== 'break') this._faceToward(agent, agent.site, dt)
             this._settle(agent, dt)
@@ -1287,6 +1289,32 @@ export class Astronauts {
     // still until the next wander is due, only yielding to anyone standing inside us.
     agent.vel.set(0, 0, 0)
     this._settle(agent, dt)
+  }
+
+  /**
+   * A bot that stands where it arrives (waiting on you, blocked, celebrating) counts as
+   * arrived up to about three metres short of its spot, and the side it comes in from is the
+   * zone's edge, so it ends up on the line, or over it in the neighbouring zone. Once there,
+   * it walks the rest of the way at a stroll, unless somebody is already standing on the
+   * spot or the way is blocked. If the step is refused, it rests a few seconds before trying
+   * again. Returns true while it is still walking.
+   */
+  _closeIn(agent, dt, elapsed) {
+    const d = Math.hypot(agent.site.x - agent.pos.x, agent.site.z - agent.pos.z)
+    if (d <= DRIFT_ARRIVE || elapsed < (agent.closeInAt || 0)) return false
+    if (this._crowded(agent.site.x, agent.site.z, agent)) {
+      agent.closeInAt = elapsed + 3 + Math.random() * 3
+      return false
+    }
+    // Along the route rather than straight at it: the last few metres can be round a corner.
+    const steer = this._steerTarget(agent, this._wp)
+    const to = this._v.set(steer.x - agent.pos.x, 0, steer.z - agent.pos.z)
+    this._walk(agent, to, d, dt, DRIFT_PACE)
+    if (agent.blocked || agent.stuckFor > 1) {
+      agent.stuckFor = 0
+      agent.closeInAt = elapsed + 3 + Math.random() * 3
+    }
+    return true
   }
 
   /**
