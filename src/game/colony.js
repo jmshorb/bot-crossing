@@ -713,6 +713,8 @@ export class Colony {
         member.mingle = !seat && Boolean(lounge)
         member.keepIn = member.mingle ? (x, z) => lounge.onDeck(x, z) : null
       } else member.site = this._workSite(plot, entry, entry.slot)
+      // The colour the zone is drawn in, for the tools whose bots wear it (see ZONE_TINTED).
+      member.zoneColor = plot?.accent
     }
     if (!roster.some((m) => m.status === 'break')) this._loungeSeat(null, onBreak)
     this._syncFaunaSites()

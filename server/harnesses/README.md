@@ -147,6 +147,17 @@ Verified on a real machine:
   `~/.claude/sessions/*.json`. `CLAUDE_CONFIG_DIR` (the CLI's own override for `~/.claude`) and
   `BOT_CROSSING_CLAUDE_DESKTOP` (the session store) point both roots elsewhere, which is how
   `test/harness.test.mjs` fakes an install. Implemented in `claude-code.mjs`.
+- **Slack** (desktop app, not an agent) — the web client's whole Redux store, persisted as one
+  IndexedDB value: a blob file under
+  `~/Library/Application Support/Slack/IndexedDB/https_app.slack.com_0.indexeddb.blob/1/<nn>/<n>`
+  (`%APPDATA%\Slack\…` on Windows, `~/.config/Slack/…` on Linux), rewritten under a new number
+  every minute or two. It is a Blink envelope around a V8 serialization, Snappy-compressed;
+  `../lib/chromium-idb.mjs` decodes it with no dependency, and also reads Electron's V8 writing one
+  serializer version ahead of Node's. The useful keys are `channels`, `unreadChannelCounts`,
+  `channelLatests`, `messages` (with `reply_count`, `latest_reply`, `_last_read`, `_subscribed`
+  and `saved` on each message), `threadSub`, `members`, `teams` and `selfTeamIds`. The Activity
+  feed is fetched live and never written down. `BOT_CROSSING_SLACK_DATA` points it elsewhere.
+  Implemented in `slack.mjs`, tested in `test/slack.test.mjs`.
 - **Codex CLI** — transcripts in `~/.codex/sessions/YYYY/MM/DD/rollout-<iso>-<uuid>.jsonl`,
   with records shaped `{ timestamp, type, payload }`, and what looks like an index at
   `~/.codex/session_index.jsonl`. Not implemented yet.

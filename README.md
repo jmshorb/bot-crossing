@@ -13,6 +13,13 @@
 >   "colony.json is the only file it writes", so it can be turned off in Settings → View.
 > - **Antigravity desktop app.** Conversations from the Antigravity app (not only the CLI) appear,
 >   in the right zone, with the app's own titles.
+> - **Slack desktop app.** Each Slack workspace is a zone of its own. A conversation you are in or
+>   a thread you follow is a bot only while it has something unread: working when people are
+>   talking there, holding a `?` once someone mentions you or sends you a DM, and gone home once you have read it.
+>   Saved-for-later to-dos hold a `?` until done; an overdue one slumps red. Read from the desktop app's own saved
+>   state on disk, so there is no token, no network and nothing written. Opens in Slack through
+>   `slack://`. Slack never writes its Activity feed down, so mentions show on the conversation or
+>   thread they happened in instead.
 > - **Bots tinted by AI tool.** Orange for Claude Code, blue for Antigravity, green for Codex, each
 >   changeable in Settings → View.
 > - **Permission prompts show as `?`.** A Claude Code or Antigravity thread waiting on
@@ -89,6 +96,7 @@ somebody writing that adapter.
 | **[Cursor](https://cursor.com)** (Anysphere) | ✅ **Supported** — agent transcripts; the composer/sidebar threads are not read yet |
 | **[Hermes](https://github.com/opsmason/hermes)** | ✅ **Supported** — sessions per pilot profile. Lives in the terminal and chat apps, so there is no link to open |
 | **[Kilo Code](https://kilocode.ai)** | ✅ **Supported** — top-level sessions; a thread opens as its repo folder in VS Code |
+| **[Slack](https://slack.com/downloads)** (desktop app) | ✅ **Supported** (this fork) — unread conversations and followed threads (working; `?` when you are mentioned or have an unread DM) and saved to-dos, from the app's saved state, opened through `slack://`. Not an agent: read conversations have no bot |
 | [Amp](https://ampcode.com) (Sourcegraph) | ⬜ Not yet |
 | [Aider](https://aider.chat) | ⬜ Not yet |
 | [Goose](https://block.github.io/goose/) (Block) | ⬜ Not yet |

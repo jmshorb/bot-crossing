@@ -48,6 +48,12 @@ export const HARNESS_TINTS = {
 }
 const TINT_KEYS = new Set(['tintByHarness', ...Object.values(HARNESS_TINTS).map((t) => t.key)])
 /**
+ * Tools whose bots only ever stand in zones of their own — Slack's workspaces — so the zone's
+ * colour already says which tool it is. Their suits wear that colour instead of one of their own,
+ * and follow it when the zone is recoloured. No picker under Settings → View: the zone is the picker.
+ */
+export const ZONE_TINTED = new Set(['slack'])
+/**
  * How far a suit moves from white toward its tool's colour. High, because the suits sit under
  * bright sun and tone mapping that wash a half-tint out to peach and baby blue; at this much
  * they read as orange and blue from the default camera height.
@@ -56,18 +62,22 @@ const TINT_AMOUNT = 0.8
 const _tint = new THREE.Color()
 const _tone = new THREE.Color()
 
-/** A tool's tint as RGB, or null when tinting is off or the tool has none. */
-export function harnessTint(harness, settings) {
-  const key = settings.get('tintByHarness') ? HARNESS_TINTS[harness]?.key : undefined
+/**
+ * A tool's tint as RGB, or null when tinting is off or the tool has none. A zone-tinted tool
+ * takes `zoneColor`, the colour of the zone its bot stands in.
+ */
+export function harnessTint(harness, settings, zoneColor) {
+  if (!settings.get('tintByHarness')) return null
+  if (ZONE_TINTED.has(harness)) return Number.isInteger(zoneColor) ? zoneColor : null
+  const key = HARNESS_TINTS[harness]?.key
   const tint = key ? settings.get(key) : undefined
   return Number.isInteger(tint) ? tint : null
 }
 
 /** A bot's suit: its own shade of white, pulled toward its tool's colour when tinting is on. */
-function suitFor(id, harness, settings) {
+export function suitFor(id, harness, settings, zoneColor) {
   const tone = SUIT_TONES[(hash(id) >>> 3) % SUIT_TONES.length]
-  const key = settings.get('tintByHarness') ? HARNESS_TINTS[harness]?.key : undefined
-  const tint = key ? settings.get(key) : undefined
+  const tint = harnessTint(harness, settings, zoneColor)
   if (!Number.isInteger(tint)) return tone
   return _tone.setHex(tone).lerp(_tint.setHex(tint), TINT_AMOUNT).getHex()
 }
@@ -492,7 +502,7 @@ export class Astronauts {
     if (changed.has('shadows')) this._applyShadowFlags()
     if ([...changed].some((k) => TINT_KEYS.has(k))) {
       for (const agent of this.agents) {
-        agent.suit = suitFor(agent.id, agent.harness, this.settings)
+        agent.suit = suitFor(agent.id, agent.harness, this.settings, agent.zoneColor)
         agent.colorDirty = true
       }
     }
@@ -658,7 +668,8 @@ export class Astronauts {
       walkFaceHold: 0,
       walkPersonality: (hash(entry.id) >>> 0) / 0x100000000,
       harness: entry.thread?.harness || '',
-      suit: suitFor(entry.id, entry.thread?.harness, this.settings),
+      zoneColor: entry.zoneColor,
+      suit: suitFor(entry.id, entry.thread?.harness, this.settings, entry.zoneColor),
       eye: new THREE.Color(1, 1, 1),
       trim: new THREE.Color(0xffffff),
       hop: 0,
@@ -720,6 +731,12 @@ export class Astronauts {
 
   _updateAgent(agent, entry) {
     agent.thread = entry.thread
+    // A zone-tinted bot follows its zone's colour when the zone is recoloured.
+    if (ZONE_TINTED.has(agent.harness) && entry.zoneColor !== agent.zoneColor) {
+      agent.zoneColor = entry.zoneColor
+      agent.suit = suitFor(agent.id, agent.harness, this.settings, agent.zoneColor)
+      agent.colorDirty = true
+    }
     // A bot waiting at the lounge keeps the roster's other news but not its site; see `_step`.
     if (agent.waitHere) entry = { ...entry, site: null }
     agent.seatYaw = entry.seatYaw ?? null

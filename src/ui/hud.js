@@ -289,7 +289,7 @@ export class Hud {
       this._toggle(
         'Tint bots by AI tool',
         'tintByHarness',
-        'Suits take a colour from the tool the thread runs in. Eyes and lights still show what the bot is doing.'
+        'Suits take a colour from the tool the thread runs in. Eyes and lights still show what the bot is doing. Slack bots have no colour of their own here: they wear the colour chosen for their Slack zone, and change with it.'
       ),
       ...Object.values(HARNESS_TINTS).map(({ key, label }) => this._color(label, key, 'tintByHarness'))
     )
