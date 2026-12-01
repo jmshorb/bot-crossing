@@ -1016,6 +1016,18 @@ export class Hud {
     this.$('#btn-viewed').hidden = !thread.unread
     const parked = Boolean(thread.onBreak || thread.breakOver)
     this.$('#btn-break span').textContent = parked ? 'Back to work' : 'Take a break'
+    // A harness can say a break means nothing for its threads (Slack: a to-do is snoozed or
+    // rescheduled in Slack itself). One already parked can still be sent back to work.
+    const noArchive = thread.canArchive === false
+    this.$('#btn-archive').disabled = noArchive
+    this.$('#btn-archive').title = noArchive
+      ? `${thread.harnessName || 'This tool'} threads leave the map on their own once read — read it in ${thread.harnessName || 'the tool'} instead`
+      : 'Archive — this bot walks back to the ship (A)'
+    const noBreaks = thread.canBreak === false && !parked
+    this.$('#btn-break').disabled = noBreaks
+    this.$('#btn-break').title = noBreaks
+      ? `${thread.harnessName || 'This tool'} threads do not take breaks here — handle it in ${thread.harnessName || 'the tool'} itself`
+      : 'Park this thread while it waits on something outside the machine'
     // A different bot, or this one now parked: whatever was being typed into the form is stale.
     if (parked || this._breakFor !== thread.id) this.toggleBreakForm(false)
     this._cardSize = { w: card.offsetWidth, h: card.offsetHeight }

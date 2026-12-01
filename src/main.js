@@ -497,7 +497,9 @@ const actions = {
   // `reconcileArchived` in server/api.mjs for why that stopped being worth doing.
   archiveThread: () => {
     const thread = threads.find((t) => t.id === selectedId)
-    if (!thread) return
+    // A harness whose threads leave the map by themselves says so (Slack: read it there), and
+    // an archive here would only hide that thread's next mention. Covers the button and `A`.
+    if (!thread || thread.canArchive === false) return
     const foldedBefore = new Set(colony.dormantProjects || [])
     state.archived = [...new Set([...state.archived, thread.id])]
     state.archivedAt = { ...state.archivedAt, [thread.id]: Date.now() }

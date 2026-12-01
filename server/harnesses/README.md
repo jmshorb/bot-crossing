@@ -100,6 +100,8 @@ what earns a repo its own zone, and `lastActivityAt` is what sorts the whole map
 | `sizeBytes` | number | Transcript size. **This is how finished a building looks**, on a log scale |
 | `source` | string | Free-form, for your own bookkeeping (the Claude adapter uses `desktop` / `cli`) |
 | `canOpen` | boolean | Whether this thread can be opened. The UI greys the button out |
+| `canArchive` | boolean | `false` when archiving here would be wrong for this thread — it leaves the map by itself, and an archive would hide its next turn (Slack). The UI greys the button out and `A` does nothing. Omit it and archiving is offered |
+| `canBreak` | boolean | `false` when "Take a break" means nothing for this thread — its state is the harness's to change (Slack). The UI greys the button out. Omit it and breaks are offered |
 | `subagents` | array | Optional. Errands this thread has out *right now*: `{ id, task, lastActivityAt }`. Drawn as small companions at the parent's building — no zone, no badge, not counted. Omit it and nothing changes |
 | `ref` | object | **Opaque.** Whatever *you* need to find this thread again |
 

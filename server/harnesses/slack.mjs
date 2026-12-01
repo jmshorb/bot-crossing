@@ -175,6 +175,12 @@ export function threadsFromStore(store, { now = Date.now() } = {}) {
     routine: '',
     prState: '',
     canOpen: Boolean(teamId),
+    // Parking a Slack conversation here would only hide it: unread is unread until you read it,
+    // and a to-do is snoozed or rescheduled in Slack, where its reminder lives.
+    canBreak: false,
+    // Nor archived: a conversation's id never changes, so an archive here would hide its next
+    // mention too. Read it in Slack and the bot goes home by itself.
+    canArchive: false,
   }
 
   const threads = []

@@ -189,6 +189,8 @@ test('every thread is fully populated and every id is prefixed', () => {
     assert.ok(t.id.startsWith('slack:'), t.id)
     for (const [k, v] of Object.entries(t)) assert.notEqual(v, undefined, `${t.id}.${k}`)
     assert.equal(typeof t.sizeBytes, 'number')
+    assert.equal(t.canBreak, false, 'a break is not something Slack bots take; Slack has its own snooze')
+    assert.equal(t.canArchive, false, 'reading it in Slack is what sends a Slack bot home')
   }
 })
 

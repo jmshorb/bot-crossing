@@ -862,6 +862,12 @@ body {
   color: var(--text);
 }
 
+/* A button the thread's harness cannot honour: Open with no link, a break it does not take. */
+.thread-pop .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .thread-pop .break-form {
   display: flex;
   flex-direction: column;
