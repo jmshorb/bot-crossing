@@ -1024,7 +1024,10 @@ export class Astronauts {
           // a guest with no lounger, round the pool deck.
           this._drift(agent, dt, elapsed)
         } else if (agent.status === 'working' && agent.anchor) {
-          this._workRound(agent, dt, elapsed)
+          // Arrived off its own zone (walking back from a drop, say): back onto it first, and
+          // only then round the building.
+          const offZone = agent.keepIn && !agent.keepIn(agent.pos.x, agent.pos.z)
+          if (!(offZone && this._closeIn(agent, dt, elapsed))) this._workRound(agent, dt, elapsed)
         } else {
           // Everybody else has arrived and stays: a thread that has gone quiet has sat down
           // on the floor, one that is working is at its building. Velocity is zeroed rather
@@ -1398,6 +1401,7 @@ export class Astronauts {
         const wx = agent.anchor.x + Math.cos(a) * radius
         const wz = agent.anchor.z + Math.sin(a) * radius
         if (this.nav?.isBlocked(wx, wz) || this.nav?.insideKeep(wx, wz)) continue
+        if (agent.keepIn && !agent.keepIn(wx, wz)) continue
         if (this.nav && !this.nav.clearWalk(agent.pos.x, agent.pos.z, wx, wz)) continue
         if (this._crowded(wx, wz, agent)) continue
         agent.workSpot.set(wx, 0, wz)
