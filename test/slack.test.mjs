@@ -95,9 +95,21 @@ function store(overrides = {}) {
       [muted.id]: { unreadCnt: 9, unreadHighlightCnt: 0 },
     },
     channelLatests: { [general.id]: ts(HOUR), [quiet.id]: ts(10 * DAY) },
-    threadSub: { [`${general.id}-${ts(5 * HOUR)}`]: { subscribed: true, lastRead: ts(4 * HOUR) } },
+    threadSub: {
+      [`${general.id}-${ts(5 * HOUR)}`]: { subscribed: true, lastRead: ts(4 * HOUR) },
+      [`${quiet.id}-${ts(50 * HOUR)}`]: { subscribed: true, lastRead: ts(49 * HOUR) },
+    },
     userPrefs: { mentions_exclude_at_channels: true },
     messages: {
+      [quiet.id]: {
+        // Your own thread, followed only in the subscription list, and someone has replied.
+        [ts(50 * HOUR)]: { ts: ts(50 * HOUR), thread_ts: ts(50 * HOUR), user: ME, reply_count: 2, latest_reply: ts(HOUR), reply_users: [ME, ANA], text: 'my question' },
+        [ts(49 * HOUR)]: { ts: ts(49 * HOUR), thread_ts: ts(50 * HOUR), user: ME, text: 'more context' },
+        [ts(HOUR)]: { ts: ts(HOUR), thread_ts: ts(50 * HOUR), user: ANA, text: 'here is the answer' },
+        // Someone else's thread you wrote in, where the only new reply is your own.
+        [ts(60 * HOUR)]: { ts: ts(60 * HOUR), thread_ts: ts(60 * HOUR), user: ANA, reply_count: 1, latest_reply: ts(2 * HOUR), _last_read: ts(59 * HOUR), _subscribed: true, reply_users: [ME], text: 'their thread' },
+        [ts(2 * HOUR)]: { ts: ts(2 * HOUR), thread_ts: ts(60 * HOUR), user: ME, text: 'my reply' },
+      },
       [general.id]: {
         [ts(5 * HOUR)]: {
           ts: ts(5 * HOUR), thread_ts: ts(5 * HOUR), reply_count: 2, latest_reply: ts(2 * HOUR), _subscribed: true,
@@ -136,8 +148,7 @@ test('a mention holds a `?`, plain unreads are working, and read conversations h
   const busy = t[`slack:${TEAM}:C0BUSY0001`]
   assert.deepEqual([busy.unread, busy.running, busy.archived], [false, true, false], 'unread without you: working')
 
-  assert.equal(t[`slack:${TEAM}:C0QUIET001`].archived, true, 'all read: no bot')
-  assert.equal(t[`slack:${TEAM}:C0QUIET001`].running, false)
+  assert.equal(t[`slack:${TEAM}:C0QUIET001`].unread, true, 'quiet itself, but a reply in your thread there wants you')
   assert.equal(t[`slack:${TEAM}:C0MUTED001`].archived, true, 'a muted channel never pulls at you')
   assert.equal(t[`slack:${TEAM}:C0OTHER001`], undefined, 'a channel you are not in is not yours')
   const dm = t[`slack:${TEAM}:D0ANA00001`]
@@ -164,6 +175,32 @@ test('a followed thread works while it has new replies, and asks once one of the
   assert.equal(thread(40 * HOUR).archived, true, 'read to the end: no bot')
   assert.equal(thread(6 * HOUR).archived, true, 'no read mark at all is not news')
   assert.equal(thread(7 * HOUR), undefined, 'an unfollowed thread is not a bot')
+})
+
+test('a reply in a thread you started or wrote in asks for you, on the thread and its conversation', () => {
+  const t = byId(threadsFromStore(store(), { now: NOW }))
+  const mine = t[`slack:${TEAM}:C0QUIET001:${ts(50 * HOUR)}`]
+  assert.ok(mine, 'a thread followed only in the subscription list is still a bot')
+  assert.deepEqual([mine.unread, mine.running, mine.archived], [true, false, false])
+  assert.match(mine.preview, /1 new · a reply to your thread/)
+
+  const quiet = t[`slack:${TEAM}:C0QUIET001`]
+  assert.deepEqual([quiet.unread, quiet.running, quiet.archived], [true, false, false], 'the conversation asks too')
+  assert.match(quiet.preview, /1 thread wants you/)
+
+  const own = t[`slack:${TEAM}:C0QUIET001:${ts(60 * HOUR)}`]
+  assert.equal(own.unread, false, 'your own reply is not news to you')
+
+  const someoneElses = t[`slack:${TEAM}:C0GENERAL1:${ts(5 * HOUR)}`]
+  assert.equal(someoneElses.unread, false, "new replies in a thread you only follow are working, not a `?`")
+})
+
+test('a conversation with nothing unread and no thread wanting you has no bot', () => {
+  const s = store()
+  delete s.messages.C0QUIET001
+  const t = byId(threadsFromStore(s, { now: NOW }))
+  assert.equal(t[`slack:${TEAM}:C0QUIET001`].archived, true)
+  assert.equal(t[`slack:${TEAM}:C0QUIET001`].running, false)
 })
 
 test('a thread mention Slack counted but did not cache still asks', () => {

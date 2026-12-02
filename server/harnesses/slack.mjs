@@ -7,7 +7,9 @@
  *
  *   - unread, nobody tagged you  → working: people are busy there, but it does not need you;
  *   - unread with a mention      → holding a `?`: someone tagged you (Slack's mention badge),
- *                                  or wrote to you in a one-to-one DM;
+ *                                  wrote to you in a one-to-one DM, or replied in a thread you
+ *                                  started or wrote in (what Slack lists under Activity) — that
+ *                                  last one lifts the conversation's `?` as well as the thread's;
  *   - all read                   → archived: no bot. It walks back the moment something new lands.
  *
  * Every saved-for-later to-do Slack has on disk is a bot too, holding a `?` until it is done, and
@@ -204,7 +206,7 @@ export function threadsFromStore(store, { now = Date.now() } = {}) {
     const state = unreadCnt || mentions ? `${unreadCnt} unread${mentions ? ` · ${mentions} mention${mentions > 1 ? 's' : ''}` : ''}` : ''
     const said = last ? plainText(last.text, nameOf) : plainText(c.topic?.value || c.purpose?.value, nameOf)
 
-    threads.push({
+    const convo = {
       ...base,
       id: `slack:${teamId}:${c.id}`,
       title: clip(label, 120),
@@ -218,12 +220,18 @@ export function threadsFromStore(store, { now = Date.now() } = {}) {
       sizeBytes: cached.reduce((sum, m) => sum + Buffer.byteLength(String(m.text || '')), 0),
       source: c.is_im ? 'dm' : c.is_mpim ? 'group-dm' : 'channel',
       ref: ref(c.id),
-    })
+    }
+    threads.push(convo)
+    // Replies in this conversation's threads that want you — they lift its `?` too, since the
+    // conversation is where Slack sends you to read them.
+    let threadsWantingYou = 0
 
     for (const m of cached) {
       const opener = plainText(m.text, nameOf) || 'a message'
-      // A thread you follow. `_last_read` is per thread, so its unread state is exact.
-      if (m.reply_count > 0 && m._subscribed && TS.test(m.thread_ts || '')) {
+      // A thread you follow. `_last_read` is per thread, so its unread state is exact. Following
+      // is on the message, or only in the subscription list when the app has not stamped it yet.
+      const followed = m._subscribed ?? store.threadSub?.[`${c.id}-${m.thread_ts}`]?.subscribed
+      if (m.reply_count > 0 && followed === true && TS.test(m.thread_ts || '')) {
         const replies = cached.filter((r) => r.thread_ts === m.thread_ts && r.ts !== m.ts)
         // No last-read on record means unknowable, not unread: guessing "unread" would bring
         // back every old thread the app happens to hold.
@@ -233,14 +241,20 @@ export function threadsFromStore(store, { now = Date.now() } = {}) {
         // The replies that tagged you are usually cached with the thread. When they are not,
         // Slack's per-channel count of thread mentions is the only other word on it.
         const mentioned = hasUnread && (fresh.length ? fresh.some((r) => tagsMe(r.text)) : Number(threadMentionsIn[c.id]) > 0)
+        // A thread you started or wrote in is yours: a new reply from someone else there is one
+        // Slack lists under Activity, and it wants you as much as a mention does.
+        const yours = m.user === selfId || (Array.isArray(m.reply_users) && m.reply_users.includes(selfId)) || replies.some((r) => r.user === selfId)
+        const repliedToYou = hasUnread && yours && (fresh.length ? fresh.some((r) => r.user !== selfId) : true)
+        const wantsYou = mentioned || repliedToYou
+        if (wantsYou && !c.is_archived) threadsWantingYou++
         threads.push({
           ...base,
           id: `slack:${teamId}:${c.id}:${m.thread_ts}`,
           title: clip(`${label} · ${opener}`, 120),
-          preview: clip(`${m.reply_count} repl${m.reply_count === 1 ? 'y' : 'ies'}${fresh.length ? ` · ${fresh.length} new` : ''}${mentioned ? ' · you were mentioned' : ''} — ${opener}`, 240),
+          preview: clip(`${m.reply_count} repl${m.reply_count === 1 ? 'y' : 'ies'}${fresh.length ? ` · ${fresh.length} new` : ''}${mentioned ? ' · you were mentioned' : repliedToYou ? ' · a reply to your thread' : ''} — ${opener}`, 240),
           createdAt: tsMs(m.ts),
           lastActivityAt: tsMs(m.latest_reply) || tsMs(m.ts),
-          ...activity(hasUnread, mentioned),
+          ...activity(hasUnread, wantsYou),
           ...(c.is_archived ? { running: false, unread: false, archived: true } : {}),
           sizeBytes: [m, ...replies].reduce((sum, r) => sum + Buffer.byteLength(String(r.text || '')), 0),
           source: 'thread',
@@ -270,6 +284,12 @@ export function threadsFromStore(store, { now = Date.now() } = {}) {
           ref: ref(c.id, m.ts, TS.test(m.thread_ts || '') && m.thread_ts !== m.ts ? m.thread_ts : ''),
         })
       }
+    }
+
+    if (threadsWantingYou) {
+      Object.assign(convo, { running: false, unread: true, archived: false })
+      const note = `${threadsWantingYou} thread${threadsWantingYou > 1 ? 's' : ''} want${threadsWantingYou > 1 ? '' : 's'} you`
+      convo.preview = clip([state, note, said].filter(Boolean).join(' — '), 240)
     }
   }
   return threads
