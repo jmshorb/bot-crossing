@@ -712,7 +712,13 @@ export class Colony {
         member.drinkAt = seat ? seat.table : null
         member.mingle = !seat && Boolean(lounge)
         member.keepIn = member.mingle ? (x, z) => lounge.onDeck(x, z) : null
-      } else member.site = this._workSite(plot, entry, entry.slot)
+      } else {
+        member.site = this._workSite(plot, entry, entry.slot)
+        // Its own zone, with a bot's width to spare: a working bot's round of its building and
+        // an idler's wander both pick spots, and a spot past the border is in somebody else's
+        // yard, or on the grass.
+        member.keepIn = (x, z) => plot.containsWorld(x, z, AGENT_RADIUS)
+      }
     }
     if (!roster.some((m) => m.status === 'break')) this._loungeSeat(null, onBreak)
     this._syncFaunaSites()
